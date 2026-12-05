@@ -1,6 +1,6 @@
 # Wordduel
 
-A two-player word game for phones. Play it at https://wordduel.zasamrat.workers.dev.
+A two-player word game for phones. Play it at https://wordduel.vasukiworks.com.
 
 ![Home screen, a word being swiped, and the final scorecard](docs/screenshots.png)
 

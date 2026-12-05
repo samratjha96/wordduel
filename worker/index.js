@@ -20,10 +20,17 @@ export class Game extends DurableObject {
   }
 }
 
+const LEGACY_HOST = 'wordduel.zasamrat.workers.dev';
+const CANONICAL_HOST = 'wordduel.vasukiworks.com';
+
 export default {
   fetch(request, env) {
-    const { pathname } = new URL(request.url);
-    if (pathname.startsWith('/api/')) return env.GAME.get(env.GAME.idFromName('global')).fetch(request);
+    const url = new URL(request.url);
+    if (url.hostname === LEGACY_HOST) {
+      url.hostname = CANONICAL_HOST;
+      return Response.redirect(url.toString(), request.method === 'GET' || request.method === 'HEAD' ? 301 : 308);
+    }
+    if (url.pathname.startsWith('/api/')) return env.GAME.get(env.GAME.idFromName('global')).fetch(request);
     return env.ASSETS.fetch(request);
   },
 };
