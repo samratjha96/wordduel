@@ -455,11 +455,24 @@ async function renderSolo(level) {
   if (rival) renderRival(rival, begin); else begin();
 }
 
+// The bot's face for each power, and dizzy for when the player hits back. Drawn on a 24x24 tile.
+const FACES = {
+  fog: ['#8791a3', '<path d="M6 11h4M14 11h4M7 16q2.5-2 5 0t5 0"/>'],
+  toll: ['#8660bd', '<path d="M5.5 8l5 1M13.5 7l5-1.5M8.5 16h7"/><path class="dot" d="M8 12h0M16 11h0"/>'],
+  freeze: ['#4f97c7', '<path d="M7 15.5l2 2 2-2 2 2 2-2 2 2"/><path class="dot" d="M8 11h0M16 11h0"/>'],
+  dull: ['#a08457', '<path d="M6 11q2 2 4 0M14 11q2 2 4 0M10.5 16.5h3"/>'],
+  thief: ['#c08a12', '<path class="mask" d="M2 11h20"/><path class="dot" d="M8 11h0M16 11h0"/><path d="M8 16.5q5 2 8-1"/>'],
+  bomb: ['#e0482b', '<path class="fuse" d="M12 4q0-3 4-3"/><path class="spark" d="M17.5 1h0"/><path class="dot" d="M8 11h0M16 11h0"/><path d="M8 15q4 4 8 0"/>'],
+  rage: ['#c23f78', '<path d="M5.5 8l5 2.5M18.5 8l-5 2.5M8 17q4-3 8 0"/><path class="dot" d="M8.5 12.5h0M15.5 12.5h0"/>'],
+  dizzy: ['#24794a', '<path d="M6 9l4 4M10 9l-4 4M14 9l4 4M18 9l-4 4M10 17q2-2 4 0"/>'],
+};
+const face = (k) => `<svg class="face" viewBox="0 0 24 24" aria-hidden="true" style="--c:${FACES[k][0]}"><rect x="2" y="4" width="20" height="18" rx="6"/>${FACES[k][1]}</svg>`;
+
 function renderRival(rival, begin) {
   const el = screen('intro', `
     <header class="bar"><a class="back" href="#/solo" aria-label="Back">‹</a><span class="title">Solo</span><span></span></header>
     <h1>${rival.name}</h1>
-    <dl>${rival.powers.map((k) => `<dt>${G.POWERS[k].name}</dt><dd>${G.POWERS[k].note}</dd>`).join('')}</dl>
+    <dl>${rival.powers.map((k) => `<dt>${face(k)}${G.POWERS[k].name}</dt><dd>${G.POWERS[k].note}</dd>`).join('')}</dl>
     <p>Hit back with long words: ${G.BREAK_WORD} letters breaks a power, ${G.LONG_WORD} or more also stuns the bot for ${G.STUN_MS / 1000} seconds.</p>
     <button class="btn primary big" data-start>Start</button>`);
   $('[data-start]', el).onclick = begin;
@@ -585,7 +598,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
   let messageEnds = 0;
   const elapsedNow = () => now() - startedAt;
   function say(text, ms) {
-    powerEl.textContent = text;
+    powerEl.innerHTML = `${face('dizzy')}<span>${text}</span>`;
     powerEl.classList.add('won');
     messageEnds = elapsedNow() + ms;
   }
@@ -602,7 +615,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     boardEl.classList.toggle('dull', cast?.power === 'dull');
     powerEl.classList.remove('won');
     powerEl.classList.toggle('active', !!cast);
-    powerEl.innerHTML = cast ? `<b>${G.POWERS[cast.power].name}</b> ${cast.power === 'bomb' ? 'Use the red tile' : `${G.BREAK_WORD}+ letters breaks it`}` : '';
+    powerEl.innerHTML = cast ? `${face(cast.power)}<span><b>${G.POWERS[cast.power].name}</b> ${cast.power === 'bomb' ? 'Use the red tile' : `${G.BREAK_WORD}+ letters breaks it`}</span>` : '';
   }
   function breakCast() {
     const text = cast.power === 'bomb' ? 'Bomb defused!' : 'Power broken!';
