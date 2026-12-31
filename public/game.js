@@ -50,12 +50,12 @@ function rollBoard(rand) {
   return { tiles, mult };
 }
 
-// Best multiplier any path spelling `w` can reach, or 0 when the board cannot spell it.
-function bestMult(board, w) {
-  let best = 0;
+// The multiplier of every path that spells `w`; empty when the board cannot spell it.
+function routeMults(board, w) {
+  const out = [];
   const { tiles, mult } = board;
   const dfs = (i, pos, used, m) => {
-    if (pos === w.length) { if (m > best) best = m; return; }
+    if (pos === w.length) { out.push(m); return; }
     for (const j of ADJ[i]) {
       if (used & (1 << j)) continue;
       const t = tiles[j];
@@ -65,7 +65,7 @@ function bestMult(board, w) {
   for (let i = 0; i < tiles.length; i++) {
     if (w.startsWith(tiles[i], 0)) dfs(i, tiles[i].length, 1 << i, mult[i]);
   }
-  return best;
+  return out;
 }
 
 // Every dictionary word the board can spell, mapped to its best possible points.
@@ -80,8 +80,8 @@ export function solve(board, words) {
       const c = w.charCodeAt(k) - 97;
       if (++need[c] > have[c]) continue outer;
     }
-    const m = bestMult(board, w);
-    if (m) out.set(w, basePoints(w.length) * m);
+    const mults = routeMults(board, w);
+    if (mults.length) out.set(w, basePoints(w.length) * Math.max(...mults));
   }
   return out;
 }
@@ -106,25 +106,59 @@ export function makeBoard(dict, rand = Math.random) {
   return best.board;
 }
 
-// Solo opponents. `words` is a typical round's haul, `maxLen` the longest word they spot, and
-// `long` how likely each extra letter is to be spotted compared with a word one shorter.
+// Solo opponents. `words` is a typical round's haul, `maxLen` the longest word they spot, `long`
+// how likely each extra letter is to be spotted compared with a word one shorter, `aim` how often
+// they notice the best route over the bonus tiles, and `miss` how many bad swipes they make per word.
 export const BOTS = {
-  easy: { name: 'Easy bot', words: 8, maxLen: 4, long: 0.4 },
-  medium: { name: 'Medium bot', words: 16, maxLen: 5, long: 0.6 },
-  hard: { name: 'Hard bot', words: 28, maxLen: 8, long: 0.9 },
+  easy: { name: 'Easy bot', words: 15, maxLen: 5, long: 0.45, aim: 0.3, miss: 0.3 },
+  medium: { name: 'Medium bot', words: 25, maxLen: 7, long: 0.75, aim: 0.65, miss: 0.18 },
+  hard: { name: 'Hard bot', words: 36, maxLen: 9, long: 1.1, aim: 0.95, miss: 0.08 },
 };
 
-// Picks the common words a bot finds on a board and when (`at`, ms into the round), in order.
-export function botPlay(solutions, commonSet, bot, rand = Math.random) {
+// Plans a bot's round: `words` it finds and `misses` it swipes, each with `at` in ms into the round.
+export function botPlay(board, solutions, commonSet, bot, rand = Math.random) {
   const count = Math.round(bot.words * (0.8 + rand() * 0.4));
-  const picked = [...solutions]
-    .filter(([w]) => commonSet.has(w) && w.length <= bot.maxLen)
+  const pool = [...solutions.keys()]
+    .filter((w) => commonSet.has(w) && w.length <= bot.maxLen)
     // Weighted sample without replacement: the largest rand^(1/weight) keys win.
-    .map(([w, p]) => ({ w, p, key: rand() ** (1 / bot.long ** (w.length - 3)) }))
+    .map((w) => ({ w, key: rand() ** (1 / bot.long ** (w.length - 3)) }))
     .sort((a, b) => b.key - a.key)
-    .slice(0, count);
-  const times = picked.map(() => 3000 + rand() * (ROUND_MS - 5000)).sort((a, b) => a - b);
-  return picked.map(({ w, p }, i) => ({ w, p, at: times[i] }));
+    .slice(0, count)
+    // Short words tend to come first, long ones later.
+    .map(({ w }) => ({ w, effort: w.length + rand() * 4 }))
+    .sort((a, b) => a.effort - b.effort)
+    .map((x) => x.w);
+
+  // One word often leads straight to a neighbour (rate, rates, rated), so those come in quick runs.
+  const swipes = [];
+  while (pool.length) {
+    const stem = swipes.findLast((x) => x.w)?.w.slice(0, 3);
+    const near = stem && rand() < 0.6 ? pool.findIndex((w) => w.startsWith(stem)) : -1;
+    const [w] = pool.splice(Math.max(near, 0), 1);
+    if (rand() < bot.miss) swipes.push({ len: w.length, think: 1 });
+    swipes.push({ w, len: w.length, think: near >= 0 ? 0.25 : 1 });
+  }
+
+  // Swiping takes a fixed time per letter. The rest of the round is thinking, split unevenly:
+  // random dry spells, longer pauses for longer words, and slower going as the easy words run out.
+  const swipeMs = (x) => 500 + 170 * x.len;
+  const weights = swipes.map((x, i) =>
+    x.think * (0.3 - Math.log(1 - rand())) * (1 + 0.2 * (x.len - 3)) * (1 + i / swipes.length));
+  const start = 1000 + rand() * 1500;
+  const end = ROUND_MS - 500 - rand() * 5000;
+  const thinking = Math.max(0, end - start - swipes.reduce((sum, x) => sum + swipeMs(x), 0));
+  const perWeight = thinking / weights.reduce((a, b) => a + b, 0);
+  const words = [];
+  const misses = [];
+  let at = start;
+  swipes.forEach((x, i) => {
+    at += weights[i] * perWeight + swipeMs(x);
+    if (!x.w) { misses.push({ at }); return; }
+    const mults = routeMults(board, x.w);
+    const m = rand() < bot.aim ? Math.max(...mults) : mults[Math.floor(rand() * mults.length)];
+    words.push({ w: x.w, p: basePoints(x.w.length) * m, at });
+  });
+  return { words, misses };
 }
 
 export function possibleTotal(solutions) {

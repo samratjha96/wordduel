@@ -430,7 +430,7 @@ async function renderSolo(level) {
   try { d = await dict(); } catch (err) { toast(err.message); return go('#/'); }
   const board = G.makeBoard(d);
   const bot = G.BOTS[level];
-  const rival = bot && { name: bot.name, words: G.botPlay(await solutions(board), d.commonSet, bot) };
+  const rival = bot && { name: bot.name, ...G.botPlay(board, await solutions(board), d.commonSet, bot) };
   if (!el.isConnected) return;
   play({
     board,
@@ -461,7 +461,7 @@ function boardHtml(board) {
 }
 
 // The timed swipe round. Shared by match rounds and solo play.
-// `rival` is a bot whose score climbs during the round.
+// `rival` is a bot whose finds and misses show up in the footer as they happen.
 async function play({ board, rival, resume, start, save, leave, end }) {
   const el = screen('play', `
     <div class="timer"><i></i></div>
@@ -477,7 +477,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
         ${boardHtml(board)}
       </div>
     </div>
-    <footer class="found"><span class="count">0 words</span>${rival ? `<span class="rival">${rival.name} <b>0</b></span>` : ''}<span class="last"></span></footer>
+    <footer class="found"><span class="count">0 words</span>${rival ? `<span class="rival"><span>${rival.name}</span> <b>0</b></span>` : ''}<span class="last"></span></footer>
     <div class="countdown"></div>`);
 
   const boardEl = $('.board', el);
@@ -490,7 +490,6 @@ async function play({ board, rival, resume, start, save, leave, end }) {
   const barEl = $('.timer i', el);
   const countEl = $('.count', el);
   const lastEl = $('.last', el);
-  const rivalEl = $('.rival b', el);
   const cd = $('.countdown', el);
 
   let alive = true;
@@ -546,6 +545,27 @@ async function play({ board, rival, resume, start, save, leave, end }) {
   el.classList.remove('pre');
   running = true;
 
+  // Rival: the name gives way for a moment to what the bot just did. The word itself stays secret.
+  const moves = rival ? [...rival.words, ...rival.misses].sort((a, b) => a.at - b.at) : [];
+  let rivalScore = 0;
+  let rivalNameAt = Infinity;
+  function playRival(elapsed) {
+    const [nameEl, totalEl] = $('.rival', el).children;
+    while (moves.length && moves[0].at <= elapsed) {
+      const move = moves.shift();
+      rivalScore += move.p ?? 0;
+      nameEl.textContent = move.w ? `${move.w.length} letters +${fmt(move.p)}` : 'Bad swipe';
+      nameEl.className = move.w ? 'hit' : 'miss';
+      totalEl.textContent = fmt(rivalScore);
+      rivalNameAt = elapsed + 1300;
+    }
+    if (elapsed >= rivalNameAt) {
+      nameEl.textContent = rival.name;
+      nameEl.className = '';
+      rivalNameAt = Infinity;
+    }
+  }
+
   // Clock
   const tick = () => {
     if (!alive) return;
@@ -554,7 +574,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     clockEl.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     barEl.style.transform = `scaleX(${Math.max(0, left / G.ROUND_MS)})`;
     el.classList.toggle('urgent', left < 10_000);
-    if (rival) rivalEl.textContent = fmt(rival.words.reduce((sum, w) => (w.at <= G.ROUND_MS - left ? sum + w.p : sum), 0));
+    if (rival) playRival(G.ROUND_MS - left);
     if (left <= 0) return finish();
     requestAnimationFrame(tick);
   };

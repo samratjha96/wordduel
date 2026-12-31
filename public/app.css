@@ -267,6 +267,9 @@ a.round::after { content: '›'; position: absolute; right: -14px; color: var(--
 .count { font-weight: 600; font-variant-numeric: tabular-nums; }
 .rival { font-variant-numeric: tabular-nums; }
 .rival b { color: var(--ink); }
+.rival .hit, .rival .miss { display: inline-block; font-weight: 600; animation: bump .35s var(--ease); }
+.rival .hit { color: var(--accent); }
+.rival .miss { color: var(--ink-faint); }
 .last { font: 400 18px var(--serif); color: var(--ink); letter-spacing: .05em; }
 
 .countdown {
