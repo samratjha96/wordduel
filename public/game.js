@@ -50,20 +50,20 @@ function rollBoard(rand) {
   return { tiles, mult };
 }
 
-// The multiplier of every path that spells `w`; empty when the board cannot spell it.
-function routeMults(board, w) {
+// Every path that spells `w`; empty when the board cannot spell it.
+function routes(board, w) {
   const out = [];
-  const { tiles, mult } = board;
-  const dfs = (i, pos, used, m) => {
-    if (pos === w.length) { out.push(m); return; }
-    for (const j of ADJ[i]) {
-      if (used & (1 << j)) continue;
+  const { tiles } = board;
+  const dfs = (path, pos) => {
+    if (pos === w.length) { out.push(path); return; }
+    for (const j of ADJ[path.at(-1)]) {
+      if (path.includes(j)) continue;
       const t = tiles[j];
-      if (w.startsWith(t, pos)) dfs(j, pos + t.length, used | (1 << j), m * mult[j]);
+      if (w.startsWith(t, pos)) dfs([...path, j], pos + t.length);
     }
   };
   for (let i = 0; i < tiles.length; i++) {
-    if (w.startsWith(tiles[i], 0)) dfs(i, tiles[i].length, 1 << i, mult[i]);
+    if (w.startsWith(tiles[i], 0)) dfs([i], tiles[i].length);
   }
   return out;
 }
@@ -80,8 +80,8 @@ export function solve(board, words) {
       const c = w.charCodeAt(k) - 97;
       if (++need[c] > have[c]) continue outer;
     }
-    const mults = routeMults(board, w);
-    if (mults.length) out.set(w, basePoints(w.length) * Math.max(...mults));
+    const paths = routes(board, w);
+    if (paths.length) out.set(w, Math.max(...paths.map((p) => pathPoints(board, p))));
   }
   return out;
 }
@@ -106,14 +106,29 @@ export function makeBoard(dict, rand = Math.random) {
   return best.board;
 }
 
+// Powers a bot can use against the player. Each use picks its own random tiles.
+export const POWERS = {
+  fog: { name: 'Fog', note: 'Half the letters are hidden until you touch them', tiles: 8 },
+  toll: { name: 'No 3-letter words', note: 'Only your words of 4 letters or more count', tiles: 0 },
+  freeze: { name: 'Frozen tiles', note: 'Three tiles stop working', tiles: 3 },
+  dull: { name: 'No bonus tiles', note: 'The 2× and 3× tiles stop multiplying', tiles: 0 },
+  thief: { name: 'Thief', note: 'It takes half the points of each word you find', tiles: 0 },
+  bomb: { name: 'Bomb', note: 'Use the red tile in a word in time, or the bot gets 100 points', tiles: 1 },
+  rage: { name: 'Bot scores double', note: 'Everything it finds is worth twice as much', tiles: 0 },
+};
+export const POWER_MS = 10_000;
+export const BREAK_WORD = 5; // a word this long ends the active power, and LONG_WORD also stuns the bot
+export const STUN_MS = 5_000;
+export const BOMB_POINTS = 100;
+
 // Solo opponents. `words` is a typical round's haul, `maxLen` the longest word they spot, `long`
 // how likely each extra letter is to be spotted compared with a word one shorter, `aim` how often
 // they notice the best route over the bonus tiles, and `miss` how many bad swipes they make per word.
 export const BOTS = {
-  easy: { name: 'Easy bot', words: 15, maxLen: 5, long: 0.45, aim: 0.3, miss: 0.3, powers: 1, pool: ['fog', 'toll'] },
-  medium: { name: 'Medium bot', words: 25, maxLen: 7, long: 0.75, aim: 0.65, miss: 0.18, powers: 2, pool: ['fog', 'toll', 'freeze'] },
-  hard: { name: 'Hard bot', words: 36, maxLen: 9, long: 1.1, aim: 0.95, miss: 0.08, powers: 3, pool: ['fog', 'toll', 'freeze', 'rage'] },
-  extra: { name: 'Extra hard bot', words: 46, maxLen: 12, long: 1.4, aim: 1, miss: 0.04, powers: 4, pool: ['fog', 'toll', 'freeze', 'rage'] },
+  easy: { name: 'Easy bot', words: 15, maxLen: 5, long: 0.45, aim: 0.3, miss: 0.3, powers: 1, pool: ['fog', 'toll', 'dull'] },
+  medium: { name: 'Medium bot', words: 25, maxLen: 7, long: 0.75, aim: 0.65, miss: 0.18, powers: 2, pool: ['fog', 'toll', 'dull', 'freeze', 'thief'] },
+  hard: { name: 'Hard bot', words: 36, maxLen: 9, long: 1.1, aim: 0.95, miss: 0.08, powers: 3, pool: Object.keys(POWERS) },
+  extra: { name: 'Extra hard bot', words: 46, maxLen: 12, long: 1.4, aim: 1, miss: 0.04, powers: 4, pool: Object.keys(POWERS) },
 };
 
 // Plans a bot's round: `words` it finds and `misses` it swipes, each with `at` in ms into the round.
@@ -155,33 +170,26 @@ export function botPlay(board, solutions, commonSet, bot, rand = Math.random) {
   swipes.forEach((x, i) => {
     at += weights[i] * perWeight + swipeMs(x);
     if (!x.w) { misses.push({ at }); return; }
-    const mults = routeMults(board, x.w);
+    const mults = routes(board, x.w).map((p) => pathMult(board, p));
     const m = rand() < bot.aim ? Math.max(...mults) : mults[Math.floor(rand() * mults.length)];
     words.push({ w: x.w, p: basePoints(x.w.length) * m, at });
   });
   return { words, misses };
 }
 
-// Powers a bot can use against the player. Each use picks its own random tiles.
-export const POWERS = {
-  fog: { name: 'Fog', note: 'Half the letters are hidden until you touch them', tiles: 8 },
-  toll: { name: 'No 3-letter words', note: 'Only your words of 4 letters or more count', tiles: 0 },
-  freeze: { name: 'Frozen tiles', note: 'Three tiles stop working', tiles: 3 },
-  rage: { name: 'Bot scores double', note: 'Everything it finds is worth twice as much', tiles: 0 },
-};
-export const POWER_MS = 10_000;
-export const BREAK_WORD = 5; // a word this long ends the active power
-
 // Draws a bot's powers for one round. `casts` are its uses of them, never overlapping, in ms into the round.
-export function drawPowers(bot, rand = Math.random) {
+export function drawPowers(board, solutions, commonSet, bot, rand = Math.random) {
   const draw = (list, n) => list.map((v) => [rand(), v]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
   const powers = draw(bot.pool, bot.powers);
+  // A bomb always sits on a tile that some short, familiar word uses.
+  const short = [...solutions.keys()].filter((w) => commonSet.has(w) && w.length <= 4);
+  const bombTile = () => draw(draw(routes(board, draw(short, 1)[0]), 1)[0], 1);
   const uses = bot.powers + 1;
   const slot = (ROUND_MS - 10_000) / uses;
   const casts = Array.from({ length: uses }, (_, i) => {
     const power = powers[i % powers.length];
     const at = 6_000 + slot * i + rand() * (slot - POWER_MS);
-    return { power, at, until: at + POWER_MS, tiles: draw([...Array(16).keys()], POWERS[power].tiles) };
+    return { power, at, until: at + POWER_MS, tiles: power === 'bomb' ? bombTile() : draw([...Array(16).keys()], POWERS[power].tiles) };
   });
   return { powers, casts };
 }

@@ -8,7 +8,7 @@ You and a friend get the same three 4×4 boards. Each round lasts 90 seconds, an
 
 ## How to play
 
-Pick a username, tap Play against someone and enter your friend's username. They accept the game from their home screen. Play solo gives you a single board against a bot (easy, medium, hard or extra hard), or no opponent at all. Bots play at a human pace, make mistakes, and show each find's length and points as you play. Every round they also draw random powers, such as hiding letters or freezing tiles. Harder bots play better and bring more and nastier powers. A word of five letters or more breaks the active power.
+Pick a username, tap Play against someone and enter your friend's username. They accept the game from their home screen. Play solo gives you a single board against a bot (easy, medium, hard or extra hard), or no opponent at all. Bots play at a human pace, make mistakes, and show each find's length and points as you play. Every round they also draw random powers, such as hiding letters, freezing tiles or stealing points. Harder bots play better and bring more and nastier powers. A word of five letters or more breaks the active power, and six or more also stuns the bot for five seconds.
 
 - Words need at least 3 letters. Tiles must touch, diagonals count, and you can't use a tile twice in one word.
 - Points depend on length: 10 for 3 letters, 20 for 4, 40 for 5, 60 for 6, 90 for 7, 120 for 8, and 40 more for each letter after that.

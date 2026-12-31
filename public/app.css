@@ -271,15 +271,23 @@ a.round::after { content: '›'; position: absolute; right: -14px; color: var(--
 .rival .hit, .rival .miss { display: inline-block; font-weight: 600; animation: bump .35s var(--ease); }
 .rival .hit { color: var(--accent); }
 .rival .miss { color: var(--ink-faint); }
+.rival .stun { color: var(--good); font-weight: 600; }
 .count, .rival { flex: none; }
 .last { min-width: 0; margin-left: 12px; overflow: hidden; text-overflow: ellipsis; font: 400 18px var(--serif); color: var(--ink); letter-spacing: .05em; }
 
 /* Bot powers */
 .power { flex: none; height: 26px; text-align: center; font-size: 14px; line-height: 26px; color: var(--ink-soft); border-radius: 8px; white-space: nowrap; }
 .power.active { background: var(--accent); color: #fff; }
+.power.won { background: var(--good); color: #fff; }
 .power + .word { height: 74px; }
 .tile.frozen { background: #cfe3f3; color: #8fb0c9; box-shadow: inset 0 0 0 2px #a5c8e2; }
 .tile.fogged:not(.on) span { filter: blur(9px); opacity: .35; }
+.tile.bomb:not(.on) { background: var(--accent); color: #fff; animation: fuse 1s infinite; }
+.tile.bomb b { color: #fff; }
+.tile.bomb::after { content: attr(data-fuse); position: absolute; left: 9%; bottom: 6%; font: 700 calc(var(--size) * .04)/1 var(--sans); }
+@keyframes fuse { 50% { opacity: .75; } }
+.dull .tile { box-shadow: 0 3px 0 var(--tile-edge); }
+.dull .tile b { color: var(--ink-faint); text-decoration: line-through; }
 .intro h1 { font: 400 40px/1.1 var(--serif); text-align: center; margin: 16px 0 20px; }
 .intro dl { border-top: 1px solid var(--line); }
 .intro dt { font-weight: 700; padding-top: 10px; }

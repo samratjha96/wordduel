@@ -421,7 +421,7 @@ function renderSoloMenu() {
     ${row('easy', 'Easy bot', 'Short words, 1 power')}
     ${row('medium', 'Medium bot', 'Steady, 2 powers')}
     ${row('hard', 'Hard bot', 'Fast, 3 powers')}
-    ${row('extra', 'Extra hard bot', 'Ruthless, all 4 powers')}
+    ${row('extra', 'Extra hard bot', 'Ruthless, 4 powers')}
     ${row('practice', 'No opponent', 'Just practice')}`);
 }
 
@@ -431,7 +431,7 @@ async function renderSolo(level) {
   try { d = await dict(); } catch (err) { toast(err.message); return go('#/'); }
   const board = G.makeBoard(d);
   const bot = G.BOTS[level];
-  const rival = bot && { name: bot.name, ...G.botPlay(board, await solutions(board), d.commonSet, bot), ...G.drawPowers(bot) };
+  const rival = bot && { name: bot.name, ...G.botPlay(board, await solutions(board), d.commonSet, bot), ...G.drawPowers(board, await solutions(board), d.commonSet, bot) };
   if (!el.isConnected) return;
   const begin = () => play({
     board,
@@ -460,7 +460,7 @@ function renderRival(rival, begin) {
     <header class="bar"><a class="back" href="#/solo" aria-label="Back">‹</a><span class="title">Solo</span><span></span></header>
     <h1>${rival.name}</h1>
     <dl>${rival.powers.map((k) => `<dt>${G.POWERS[k].name}</dt><dd>${G.POWERS[k].note}</dd>`).join('')}</dl>
-    <p>Each power lasts ${G.POWER_MS / 1000} seconds. Find a word of ${G.BREAK_WORD} letters or more to break it.</p>
+    <p>Hit back with long words: ${G.BREAK_WORD} letters breaks a power, ${G.LONG_WORD} or more also stuns the bot for ${G.STUN_MS / 1000} seconds.</p>
     <button class="btn primary big" data-start>Start</button>`);
   $('[data-start]', el).onclick = begin;
 }
@@ -582,7 +582,14 @@ async function play({ board, rival, resume, start, save, leave, end }) {
 
   // Bot powers
   const powerEl = $('.power', el);
-  const castAt = (t) => rival?.casts.find((c) => t >= c.at && t < c.until);
+  let messageEnds = 0;
+  const elapsedNow = () => now() - startedAt;
+  function say(text, ms) {
+    powerEl.textContent = text;
+    powerEl.classList.add('won');
+    messageEnds = elapsedNow() + ms;
+  }
+  const castAt = (t) => rival.casts.find((c) => t >= c.at && t < c.until);
   let cast;
   function paintCast(next) {
     if (next && next !== cast) { sfx.power(); buzz([30, 30, 30]); }
@@ -590,15 +597,58 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     tiles.forEach((t, i) => {
       t.classList.toggle('frozen', cast?.power === 'freeze' && cast.tiles.includes(i));
       t.classList.toggle('fogged', cast?.power === 'fog' && cast.tiles.includes(i));
+      t.classList.toggle('bomb', cast?.power === 'bomb' && cast.tiles.includes(i));
     });
+    boardEl.classList.toggle('dull', cast?.power === 'dull');
+    powerEl.classList.remove('won');
     powerEl.classList.toggle('active', !!cast);
-    powerEl.innerHTML = cast ? `<b>${G.POWERS[cast.power].name}</b> ${G.BREAK_WORD}+ letters breaks it` : '';
+    powerEl.innerHTML = cast ? `<b>${G.POWERS[cast.power].name}</b> ${cast.power === 'bomb' ? 'Use the red tile' : `${G.BREAK_WORD}+ letters breaks it`}` : '';
   }
   function breakCast() {
-    cast.until = now() - startedAt;
+    const text = cast.power === 'bomb' ? 'Bomb defused!' : 'Power broken!';
+    cast.until = elapsedNow();
     paintCast(undefined);
-    powerEl.textContent = 'Power broken!';
+    say(text, 2000);
     sfx.go();
+  }
+  // Everything the bot still had planned happens later, so it runs out of time for its last finds.
+  function stun() {
+    for (const m of moves) m.at += G.STUN_MS;
+    for (const c of rival.casts) if (c.at > elapsedNow()) { c.at += G.STUN_MS; c.until += G.STUN_MS; }
+    const stunned = $('.rival', el).firstElementChild;
+    rivalNameAt = Math.max(elapsedNow(), stunned.className === 'stun' ? rivalNameAt : 0) + G.STUN_MS;
+    stunned.textContent = 'Stunned';
+    stunned.className = 'stun';
+    say('Bot stunned!', 2000);
+  }
+  // Points the bot takes with a power rather than a word, kept as one entry per kind for the result.
+  function loot(kind, p) {
+    let entry = rival.words.find((w) => w.w === kind);
+    if (!entry) rival.words.push(entry = { w: kind, p: 0 });
+    entry.p += p;
+    rivalScore += p;
+    const [nameEl, totalEl] = $('.rival', el).children;
+    nameEl.textContent = `${kind} +${fmt(p)}`;
+    nameEl.className = 'hit';
+    totalEl.textContent = fmt(rivalScore);
+    rivalNameAt = elapsedNow() + 1300;
+  }
+  // What a swipe earns right now. A word long enough to break the power is not affected by it.
+  function worth(ids) {
+    const len = G.pathWord(board, ids).length;
+    const full = G.pathPoints(board, ids);
+    if (len >= G.BREAK_WORD) return full;
+    if (cast?.power === 'dull') return G.basePoints(len);
+    return cast?.power === 'thief' ? full / 2 : full;
+  }
+  function runPowers(elapsed) {
+    const next = castAt(elapsed);
+    if (next !== cast) {
+      if (cast?.power === 'bomb') { loot('Bomb', G.BOMB_POINTS); sfx.miss(); buzz(60); }
+      paintCast(next);
+    }
+    if (cast?.power === 'bomb') tiles[cast.tiles[0]].dataset.fuse = Math.ceil((cast.until - elapsed) / 1000);
+    if (!cast && elapsed >= messageEnds) { powerEl.textContent = ''; powerEl.classList.remove('won'); }
   }
 
   // Clock
@@ -609,8 +659,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     clockEl.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     barEl.style.transform = `scaleX(${Math.max(0, left / G.ROUND_MS)})`;
     el.classList.toggle('urgent', left < 10_000);
-    if (rival) playRival(G.ROUND_MS - left);
-    if (castAt(G.ROUND_MS - left) !== cast) paintCast(castAt(G.ROUND_MS - left));
+    if (rival) { playRival(G.ROUND_MS - left); runPowers(G.ROUND_MS - left); }
     if (left <= 0) return finish();
     requestAnimationFrame(tick);
   };
@@ -619,6 +668,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
   async function finish() {
     if (!running) return;
     running = false;
+    if (rival) rival.words = rival.words.filter((w) => !moves.includes(w)); // finds a stun pushed past the end
     clear();
     sfx.end();
     el.classList.add('over');
@@ -661,7 +711,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     tiles.forEach((t, i) => t.classList.toggle('on', path.includes(i)));
     line.setAttribute('points', path.map((i) => `${centers[i].px},${centers[i].py}`).join(' '));
     lettersEl.textContent = word.toUpperCase();
-    hintEl.textContent = st === 'good' ? `+${fmt(G.pathPoints(board, path))}` : st === 'dup' ? 'found' : '';
+    hintEl.textContent = st === 'good' ? `+${fmt(worth(path))}` : st === 'dup' ? 'found' : '';
   }
 
   function step(x, y) {
@@ -725,7 +775,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
       sync();
       return;
     }
-    const p = G.pathPoints(board, ids);
+    const p = worth(ids);
     found.set(word, { w: word, p, path: ids });
     score += p;
     const long = word.length >= G.LONG_WORD;
@@ -735,7 +785,9 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     hintEl.textContent = `+${fmt(p)}`;
     paintFound();
     floatPoints(p, ids, long);
-    if (cast && word.length >= G.BREAK_WORD) breakCast();
+    if (cast?.power === 'thief' && word.length < G.BREAK_WORD) loot('Stolen', p);
+    if (cast && (word.length >= G.BREAK_WORD || (cast.power === 'bomb' && ids.includes(cast.tiles[0])))) breakCast();
+    if (rival && long) stun();
     sync();
   }
 
