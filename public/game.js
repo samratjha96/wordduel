@@ -110,9 +110,10 @@ export function makeBoard(dict, rand = Math.random) {
 // how likely each extra letter is to be spotted compared with a word one shorter, `aim` how often
 // they notice the best route over the bonus tiles, and `miss` how many bad swipes they make per word.
 export const BOTS = {
-  easy: { name: 'Easy bot', words: 15, maxLen: 5, long: 0.45, aim: 0.3, miss: 0.3 },
-  medium: { name: 'Medium bot', words: 25, maxLen: 7, long: 0.75, aim: 0.65, miss: 0.18 },
-  hard: { name: 'Hard bot', words: 36, maxLen: 9, long: 1.1, aim: 0.95, miss: 0.08 },
+  easy: { name: 'Easy bot', words: 15, maxLen: 5, long: 0.45, aim: 0.3, miss: 0.3, powers: 1, pool: ['fog', 'toll'] },
+  medium: { name: 'Medium bot', words: 25, maxLen: 7, long: 0.75, aim: 0.65, miss: 0.18, powers: 2, pool: ['fog', 'toll', 'freeze'] },
+  hard: { name: 'Hard bot', words: 36, maxLen: 9, long: 1.1, aim: 0.95, miss: 0.08, powers: 3, pool: ['fog', 'toll', 'freeze', 'rage'] },
+  extra: { name: 'Extra hard bot', words: 46, maxLen: 12, long: 1.4, aim: 1, miss: 0.04, powers: 4, pool: ['fog', 'toll', 'freeze', 'rage'] },
 };
 
 // Plans a bot's round: `words` it finds and `misses` it swipes, each with `at` in ms into the round.
@@ -161,31 +162,28 @@ export function botPlay(board, solutions, commonSet, bot, rand = Math.random) {
   return { words, misses };
 }
 
-// Boss fights: a bot that also uses powers. The number of stars sets how well it plays,
-// how many different powers it brings and how often it uses them.
+// Powers a bot can use against the player. Each use picks its own random tiles.
 export const POWERS = {
-  freeze: { name: 'Frozen tiles', note: 'Three tiles stop working', tiles: 3 },
   fog: { name: 'Fog', note: 'Half the letters are hidden until you touch them', tiles: 8 },
-  rage: { name: 'Boss scores double', note: 'Everything it finds is worth twice as much', tiles: 0 },
-  toll: { name: 'No 3-letter words', note: 'Only 4 letters or more count', tiles: 0 },
+  toll: { name: 'No 3-letter words', note: 'Only your words of 4 letters or more count', tiles: 0 },
+  freeze: { name: 'Frozen tiles', note: 'Three tiles stop working', tiles: 3 },
+  rage: { name: 'Bot scores double', note: 'Everything it finds is worth twice as much', tiles: 0 },
 };
 export const POWER_MS = 10_000;
 export const BREAK_WORD = 5; // a word this long ends the active power
 
-// Draws a random boss. `casts` are its power uses, never overlapping, in ms into the round.
-export function makeBoss(rand = Math.random) {
+// Draws a bot's powers for one round. `casts` are its uses of them, never overlapping, in ms into the round.
+export function drawPowers(bot, rand = Math.random) {
   const draw = (list, n) => list.map((v) => [rand(), v]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
-  const stars = 1 + Math.floor(rand() * 3);
-  const powers = draw(Object.keys(POWERS), stars);
-  const uses = stars + 1;
+  const powers = draw(bot.pool, bot.powers);
+  const uses = bot.powers + 1;
   const slot = (ROUND_MS - 10_000) / uses;
   const casts = Array.from({ length: uses }, (_, i) => {
-    const power = powers[i % stars];
+    const power = powers[i % powers.length];
     const at = 6_000 + slot * i + rand() * (slot - POWER_MS);
     return { power, at, until: at + POWER_MS, tiles: draw([...Array(16).keys()], POWERS[power].tiles) };
   });
-  const bot = [BOTS.easy, BOTS.medium, BOTS.hard][stars - 1];
-  return { name: `Boss ${'★'.repeat(stars)}`, bot, powers, casts };
+  return { powers, casts };
 }
 
 export function possibleTotal(solutions) {

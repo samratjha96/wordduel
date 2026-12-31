@@ -78,7 +78,7 @@ function route() {
   if (!me) return renderLogin();
   dict().catch(() => {});
   if (h === '/solo') return renderSoloMenu();
-  const solo = h.match(/^\/solo\/(easy|medium|hard|boss|practice)$/);
+  const solo = h.match(/^\/solo\/(easy|medium|hard|extra|practice)$/);
   if (solo) return renderSolo(solo[1]);
   const m = h.match(/^\/m\/([\w-]+)(?:\/r\/([0-2]))?$/);
   if (m && m[2] != null) return openRound(m[1], Number(m[2]));
@@ -418,10 +418,10 @@ function renderSoloMenu() {
   const row = (level, name, note) => `<a class="row" href="#/solo/${level}"><span class="who">${name}</span><span class="meta">${note}</span></a>`;
   screen('solo', `
     <header class="bar"><a class="back" href="#/" aria-label="Home">‹</a><span class="title">Play solo</span><span></span></header>
-    ${row('easy', 'Easy bot', 'Short words')}
-    ${row('medium', 'Medium bot', 'A steady player')}
-    ${row('hard', 'Hard bot', 'Fast, finds long words')}
-    ${row('boss', 'Boss', 'Random strength and powers')}
+    ${row('easy', 'Easy bot', 'Short words, 1 power')}
+    ${row('medium', 'Medium bot', 'Steady, 2 powers')}
+    ${row('hard', 'Hard bot', 'Fast, 3 powers')}
+    ${row('extra', 'Extra hard bot', 'Ruthless, all 4 powers')}
     ${row('practice', 'No opponent', 'Just practice')}`);
 }
 
@@ -430,9 +430,8 @@ async function renderSolo(level) {
   let d;
   try { d = await dict(); } catch (err) { toast(err.message); return go('#/'); }
   const board = G.makeBoard(d);
-  const boss = level === 'boss' && G.makeBoss();
-  const bot = boss ? boss.bot : G.BOTS[level];
-  const rival = bot && { name: bot.name, ...G.botPlay(board, await solutions(board), d.commonSet, bot), ...boss };
+  const bot = G.BOTS[level];
+  const rival = bot && { name: bot.name, ...G.botPlay(board, await solutions(board), d.commonSet, bot), ...G.drawPowers(bot) };
   if (!el.isConnected) return;
   const begin = () => play({
     board,
@@ -453,17 +452,17 @@ async function renderSolo(level) {
       });
     },
   });
-  if (boss) renderBoss(boss, begin); else begin();
+  if (rival) renderRival(rival, begin); else begin();
 }
 
-function renderBoss(boss, begin) {
-  const el = screen('boss', `
-    <header class="bar"><a class="back" href="#/solo" aria-label="Back">‹</a><span class="title">Boss fight</span><span></span></header>
-    <h1>${boss.name}</h1>
-    <dl>${boss.powers.map((k) => `<dt>${G.POWERS[k].name}</dt><dd>${G.POWERS[k].note}</dd>`).join('')}</dl>
+function renderRival(rival, begin) {
+  const el = screen('intro', `
+    <header class="bar"><a class="back" href="#/solo" aria-label="Back">‹</a><span class="title">Solo</span><span></span></header>
+    <h1>${rival.name}</h1>
+    <dl>${rival.powers.map((k) => `<dt>${G.POWERS[k].name}</dt><dd>${G.POWERS[k].note}</dd>`).join('')}</dl>
     <p>Each power lasts ${G.POWER_MS / 1000} seconds. Find a word of ${G.BREAK_WORD} letters or more to break it.</p>
-    <button class="btn primary big" data-fight>Fight</button>`);
-  $('[data-fight]', el).onclick = begin;
+    <button class="btn primary big" data-start>Start</button>`);
+  $('[data-start]', el).onclick = begin;
 }
 
 function boardHtml(board) {
@@ -483,7 +482,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
       <span class="clock">1:30</span>
       <span class="score">0</span>
     </header>
-    ${rival?.casts ? '<div class="power"></div>' : ''}
+    ${rival ? '<div class="power"></div>' : ''}
     <div class="word"><span class="letters"></span><span class="hint"></span></div>
     <div class="board-wrap">
       <div class="board">
@@ -581,9 +580,9 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     }
   }
 
-  // Boss powers
+  // Bot powers
   const powerEl = $('.power', el);
-  const castAt = (t) => rival?.casts?.find((c) => t >= c.at && t < c.until);
+  const castAt = (t) => rival?.casts.find((c) => t >= c.at && t < c.until);
   let cast;
   function paintCast(next) {
     if (next && next !== cast) { sfx.power(); buzz([30, 30, 30]); }
@@ -702,7 +701,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     wordEl.dataset.state = '';
     if (!st) {
       lettersEl.textContent = '';
-      const refused = word.length === 3; // only while the boss bans 3-letter words
+      const refused = word.length === 3; // only while the bot bans 3-letter words
       hintEl.textContent = refused ? '4+ letters' : '';
       wordEl.classList.toggle('flash-short', refused);
       return;
@@ -827,7 +826,7 @@ async function renderResult({ match, r, solo }) {
       ${theirUnique.length ? `<section class="words"><h2>Only ${esc(s.opp)}</h2><div class="chips">${chips(theirUnique, 'theirs')}</div></section>` : ''}
       ${missed.length ? `<section class="words"><h2>Missed</h2><div class="chips">${chips(missed, 'missed')}</div></section>` : ''}
       <div class="cta">${solo
-        ? `<a class="btn primary big" href="#/solo/${solo}" data-again>${solo === 'boss' ? 'Next boss' : 'Play again'}</a><a class="btn text" href="#/solo">Change opponent</a>`
+        ? `<a class="btn primary big" href="#/solo/${solo}" data-again>Play again</a><a class="btn text" href="#/solo">Change opponent</a>`
         : next ? `<a class="btn primary big" href="${next}">Round ${s.next + 1}</a>` : `<a class="btn quiet big" href="${back}">Scorecard</a>`}</div>`;
     const again = $('[data-again]', body);
     if (again) again.onclick = (e) => { e.preventDefault(); go(`#/solo/${solo}`); };
