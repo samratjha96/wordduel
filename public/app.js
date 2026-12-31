@@ -658,7 +658,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     const st = state(word);
     boardEl.dataset.state = st;
     $('.word', el).dataset.state = st;
-    $('.word', el).classList.remove('flash-good', 'flash-bad', 'flash-dup', 'flash-long', 'timeup');
+    $('.word', el).classList.remove('flash-good', 'flash-bad', 'flash-dup', 'flash-long', 'flash-short', 'timeup');
     tiles.forEach((t, i) => t.classList.toggle('on', path.includes(i)));
     line.setAttribute('points', path.map((i) => `${centers[i].px},${centers[i].py}`).join(' '));
     lettersEl.textContent = word.toUpperCase();
@@ -700,7 +700,13 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     clear();
     const wordEl = $('.word', el);
     wordEl.dataset.state = '';
-    if (!st) { lettersEl.textContent = ''; hintEl.textContent = ''; return; }
+    if (!st) {
+      lettersEl.textContent = '';
+      const refused = word.length === 3; // only while the boss bans 3-letter words
+      hintEl.textContent = refused ? '4+ letters' : '';
+      wordEl.classList.toggle('flash-short', refused);
+      return;
+    }
     wordEl.classList.remove('flash-good', 'flash-bad', 'flash-dup', 'flash-long');
     void wordEl.offsetWidth;
     if (st === 'dup') {

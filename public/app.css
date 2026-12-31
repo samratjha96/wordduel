@@ -214,7 +214,8 @@ a.round::after { content: '›'; position: absolute; right: -14px; color: var(--
 .word.flash-long .letters, .word.flash-long .hint { color: var(--good); animation: bigbump .6s var(--ease); }
 .word.flash-bad .letters { color: var(--accent); animation: shake .32s; }
 .word.flash-dup .letters, .word.flash-dup .hint { color: var(--dup); }
-.word.flash-good, .word.flash-long, .word.flash-bad, .word.flash-dup { animation: fadeword 1.1s .5s forwards; }
+.word.flash-good, .word.flash-long, .word.flash-bad, .word.flash-dup, .word.flash-short { animation: fadeword 1.1s .5s forwards; }
+.word.flash-short .hint { font-weight: 500; color: var(--ink-faint); }
 .word.timeup .letters { color: var(--accent); }
 @keyframes fadeword { to { opacity: 0; } }
 @keyframes bump { 40% { transform: scale(1.12); } }
