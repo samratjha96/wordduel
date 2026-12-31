@@ -418,8 +418,8 @@ function renderSoloMenu() {
   const row = (level, name, note) => `<a class="row" href="#/solo/${level}"><span class="who">${name}</span><span class="meta">${note}</span></a>`;
   screen('solo', `
     <header class="bar"><a class="back" href="#/" aria-label="Home">‹</a><span class="title">Play solo</span><span></span></header>
-    ${row('easy', 'Easy bot', 'Short words, 1 power')}
-    ${row('medium', 'Medium bot', 'Steady, 2 powers')}
+    ${row('easy', 'Easy bot', 'Steady, 1 power')}
+    ${row('medium', 'Medium bot', 'Quick, 2 powers')}
     ${row('hard', 'Hard bot', 'Fast, 3 powers')}
     ${row('extra', 'Extra hard bot', 'Ruthless, 4 powers')}
     ${row('practice', 'No opponent', 'Just practice')}`);
@@ -613,6 +613,8 @@ async function play({ board, rival, resume, start, save, leave, end }) {
       t.classList.toggle('bomb', cast?.power === 'bomb' && cast.tiles.includes(i));
     });
     boardEl.classList.toggle('dull', cast?.power === 'dull');
+    boardEl.classList.toggle('cast', !!cast);
+    if (cast) boardEl.style.setProperty('--c', FACES[cast.power][0]);
     powerEl.classList.remove('won');
     powerEl.classList.toggle('active', !!cast);
     powerEl.innerHTML = cast ? `${face(cast.power)}<span><b>${G.POWERS[cast.power].name}</b> ${cast.power === 'bomb' ? 'Use the red tile' : `${G.BREAK_WORD}+ letters breaks it`}</span>` : '';

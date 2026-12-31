@@ -276,12 +276,13 @@ a.round::after { content: '›'; position: absolute; right: -14px; color: var(--
 .last { min-width: 0; margin-left: 12px; overflow: hidden; text-overflow: ellipsis; font: 400 18px var(--serif); color: var(--ink); letter-spacing: .05em; }
 
 /* Bot powers */
-.power { flex: none; height: 26px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; white-space: nowrap; color: var(--ink-soft); }
+.power { flex: none; height: 26px; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: min(4.4vw, 18px); white-space: nowrap; }
 .power > * { animation: fadein .3s; }
-.power b { font-weight: 600; margin-right: 3px; }
+.power b { margin-right: 3px; }
 .power.won { font-weight: 600; color: var(--good); }
+.board.cast::before { content: ''; position: absolute; inset: -9px; border: 3px solid var(--c); border-radius: 24px; opacity: .55; pointer-events: none; animation: fadein .3s; }
 @keyframes fadein { from { opacity: 0; } }
-.face { flex: none; width: 21px; height: 21px; overflow: visible; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.face { flex: none; width: 24px; height: 24px; overflow: visible; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .face rect { fill: var(--c); stroke: none; }
 .face .dot { stroke-width: 3.2; }
 .face .mask { stroke: var(--ink); stroke-width: 6.5; stroke-linecap: butt; }
