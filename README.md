@@ -16,6 +16,7 @@ Pick a username, tap Play against someone and enter your friend's username. They
 - Finding the same word as your opponent doesn't cost you anything. Both of you get the full points.
 - Whoever wins more of the three rounds wins the match. If you win the same number of rounds, the higher total score wins.
 - After round 3 the scorecard opens. If your opponent hasn't finished, it updates when they do.
+- Either player can cancel an unfinished game from its screen. It disappears for both of you and nobody wins.
 - Rematch starts a new match with new boards against the same person. You only get one rematch per match, even if you both tap it.
 
 Each round result shows how many words were on the board, the most points you could have scored, your accuracy, your longest word, and common words you missed.

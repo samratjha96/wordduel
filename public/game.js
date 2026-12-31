@@ -142,6 +142,9 @@ export function settleRound(match, r, now) {
   }));
 }
 
+// Declined invites and cancelled games are over without a result, and hidden from both players.
+export const isClosed = (match) => match.status === 'declined' || match.status === 'cancelled';
+
 // Everything the UI needs about a match from one player's point of view.
 export function summarize(match, me, now) {
   const mi = match.players.indexOf(me);

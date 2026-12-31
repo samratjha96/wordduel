@@ -1,4 +1,5 @@
-// Small Web Audio synth. The context is created on the first touch (iOS requires a gesture).
+// Small Web Audio synth. Browsers only allow audio to start inside a user gesture, and for touch
+// that means the finger lifting (pointerup), not landing (pointerdown).
 let ctx = null;
 let out = null;
 let muted = localStorage.getItem('wd:muted') === '1';
@@ -14,7 +15,8 @@ export function unlock() {
     out.gain.value = 0.6;
     out.connect(comp).connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  // iOS reports 'interrupted' rather than 'suspended' after a call, a lock or an app switch.
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
 }
 
 export const isMuted = () => muted;

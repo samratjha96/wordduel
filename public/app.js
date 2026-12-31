@@ -7,7 +7,9 @@ let me = localStorage.getItem('wd:me');
 let clockOffset = 0;
 let teardown = [];
 
-document.addEventListener('pointerdown', unlock, { capture: true });
+document.addEventListener('pointerup', unlock, { capture: true });
+// Safari's own pinch event, blocked as well so two fingers on different elements can't zoom.
+document.addEventListener('gesturestart', (e) => e.preventDefault());
 
 // ---------- helpers ----------
 
@@ -236,6 +238,8 @@ function speaker(on) {
 
 // ---------- match ----------
 
+const CANCEL = '<button class="btn text" data-cancel>Cancel game</button>';
+
 function renderMatch(id) {
   const el = screen('match', `
     <header class="bar"><a class="back" href="#/" aria-label="Home">‹</a><span class="vs"></span><span></span></header>
@@ -281,7 +285,7 @@ function renderMatch(id) {
         </div>
         <div class="board-score">${side(me, fmt(myTotal), 'mine')}${side(s.opp, '<span class="pend">···</span>', 'theirs')}</div>
         ${roundTable(s)}
-        <div class="cta"><a class="btn quiet big" href="#/">Home</a></div>`;
+        <div class="cta"><a class="btn quiet big" href="#/">Home</a>${CANCEL}</div>`;
     }
     const title = { win: 'You win', loss: `${esc(s.opp)} wins`, tie: 'Draw' }[s.result];
     const tags = { win: ['won', 'lost'], loss: ['lost', 'won'], tie: ['tie', 'tie'] }[s.result];
@@ -290,7 +294,7 @@ function renderMatch(id) {
 
     let note = '';
     let label = 'Rematch';
-    if (rematch && rematch.status !== 'declined') {
+    if (rematch && !G.isClosed(rematch)) {
       const theyAsked = rematch.status === 'invited' && rematch.players[1] === me;
       if (theyAsked) note = `<p class="ask">${esc(s.opp)} wants a rematch</p>`;
       else label = 'Go to rematch';
@@ -308,6 +312,11 @@ function renderMatch(id) {
   async function load() {
     let match, rematch;
     try { ({ match, rematch } = await api(`match/${id}?me=${encodeURIComponent(me)}`)); } catch (err) { toast(err.message); return; }
+    if (!el.isConnected) return;
+    if (G.isClosed(match)) {
+      toast(match.status === 'declined' ? 'This invite was declined' : 'This game was cancelled');
+      return go('#/');
+    }
     const s = G.summarize(match, me, now());
     $('.vs', el).innerHTML = `${esc(me)} <i>vs</i> ${esc(s.opp)}`;
 
@@ -318,13 +327,13 @@ function renderMatch(id) {
       html = finalHtml(s, match, rematch);
       if (s.done) {
         if (revealNow) { if (s.result === 'win') sfx.long(); else sfx.word(); }
-        if (!rematch || rematch.status === 'declined') rematchBoards().catch(() => {});
+        if (!rematch || G.isClosed(rematch)) rematchBoards().catch(() => {});
       }
       wasPending = !s.done;
     } else {
       const action = s.invitedMe
         ? `<div class="pair"><button class="btn ghost" data-accept="0">Decline</button><button class="btn primary" data-accept="1">Accept</button></div>`
-        : `<a class="btn primary big" href="#/m/${id}/r/${s.next}">${s.rounds[s.next].live ? 'Resume' : 'Play'} round ${s.next + 1}</a>`;
+        : `<a class="btn primary big" href="#/m/${id}/r/${s.next}">${s.rounds[s.next].live ? 'Resume' : 'Play'} round ${s.next + 1}</a>${CANCEL}`;
       html = `<div class="verdict"><b>${s.won[0]}–${s.won[1]}</b></div>${roundTable(s)}<div class="cta">${action}</div>`;
     }
     if (html !== last) { body.innerHTML = html; last = html; }
@@ -341,6 +350,18 @@ function renderMatch(id) {
         go(`#/m/${match.id}`);
       } catch (err) { toast(err.message); rm.disabled = false; }
       rematching = false;
+      return;
+    }
+    const cancel = e.target.closest('[data-cancel]');
+    if (cancel) {
+      if (!cancel.dataset.armed) {
+        cancel.dataset.armed = '1';
+        cancel.textContent = 'Tap again to cancel for both players';
+        setTimeout(() => { delete cancel.dataset.armed; cancel.textContent = 'Cancel game'; }, 2500);
+        return;
+      }
+      cancel.disabled = true;
+      try { await api(`match/${id}/cancel`, { me }); go('#/'); } catch (err) { toast(err.message); cancel.disabled = false; }
       return;
     }
     const b = e.target.closest('[data-accept]');
@@ -363,6 +384,7 @@ async function openRound(id, r) {
   screen('play loading', '');
   let match;
   try { ({ match } = await api(`match/${id}?me=${encodeURIComponent(me)}`)); } catch (err) { toast(err.message); return go('#/'); }
+  if (G.isClosed(match)) return go(`#/m/${id}`);
   const s = G.summarize(match, me, now());
   const x = s.rounds[r];
   if (x.myDone) return renderResult({ match, r });

@@ -2,7 +2,7 @@
 // `store` is a small async key-value interface: get(key), put(key, value), list(prefix).
 // `wordsText` is public/words.txt; the server checks every submitted word against it.
 
-import { ROUNDS, ROUND_MS, GRACE_MS, SIZE, ADJ, roundDone, pathWord, pathPoints, summarize } from '../public/game.js';
+import { ROUNDS, ROUND_MS, GRACE_MS, SIZE, ADJ, roundDone, pathWord, pathPoints, summarize, isClosed } from '../public/game.js';
 
 const NAME = /^[a-z][a-z0-9_]{1,15}$/;
 const TILE = /^(qu|[a-z])$/;
@@ -109,7 +109,7 @@ export function createApi(store, wordsText) {
     'GET home': async (url) => {
       const who = await me(url.searchParams.get('me'));
       const matches = (await store.list('m:'))
-        .filter((m) => m.players.includes(who) && m.status !== 'declined')
+        .filter((m) => m.players.includes(who) && !isClosed(m))
         .sort((a, b) => b.updatedAt - a.updatedAt);
       return { matches };
     },
@@ -123,14 +123,14 @@ export function createApi(store, wordsText) {
     },
 
     // One rematch per finished match, linked from it. The first press creates it as an invite;
-    // a repeat press returns it, and the opponent's press accepts it. A declined rematch can be replaced.
+    // a repeat press returns it, and the opponent's press accepts it. A declined or cancelled rematch can be replaced.
     // Each request runs without interleaving (Node queue, Durable Object input gates), so presses never race.
     'POST match/rematch': async (_, body, id) => {
       const who = await me(body.me);
       const match = await loadMatch(id, who);
       if (!summarize(match, who, Date.now()).done) fail(409, 'Finish the match first');
       let next = match.rematch ? await store.get(`m:${match.rematch}`) : null;
-      if (next && next.status !== 'declined') {
+      if (next && !isClosed(next)) {
         if (next.status === 'invited' && next.players[1] === who) {
           next.status = 'active';
           await save(next);
@@ -156,6 +156,16 @@ export function createApi(store, wordsText) {
       return { match: await save(match) };
     },
 
+    // Either player can end an unfinished match. It counts for nobody.
+    'POST match/cancel': async (_, body, id) => {
+      const who = await me(body.me);
+      const match = await loadMatch(id, who);
+      if (isClosed(match)) return { match };
+      if (summarize(match, who, Date.now()).done) fail(409, 'This game is already finished');
+      match.status = 'cancelled';
+      return { match: await save(match) };
+    },
+
     // Starts a round on first call, then merges in found words. Each call sends every swipe path
     // the player has found; the server derives words and points itself and never removes a word,
     // so stale or reordered saves and a second tab can only add progress.
@@ -165,7 +175,8 @@ export function createApi(store, wordsText) {
       const pi = match.players.indexOf(who);
       const r = body.round;
       if (!Number.isInteger(r) || r < 0 || r >= ROUNDS) fail(400, 'Bad round');
-      if (match.status === 'declined' || (match.status === 'invited' && pi === 1)) fail(409, 'Accept the invite first');
+      if (isClosed(match)) fail(409, 'This game was cancelled');
+      if (match.status === 'invited' && pi === 1) fail(409, 'Accept the invite first');
       const now = Date.now();
       const plays = match.plays[pi];
       if (r > 0 && !roundDone(plays[r - 1], now)) fail(409, 'Finish the earlier round first');
