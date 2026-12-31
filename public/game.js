@@ -126,7 +126,7 @@ export const BOMB_POINTS = 100;
 // they notice the best route over the bonus tiles, and `miss` how many bad swipes they make per word.
 export const BOTS = {
   easy: { name: 'Easy bot', words: 25, maxLen: 7, long: 0.75, aim: 0.65, miss: 0.18, powers: 1, pool: ['fog', 'toll', 'dull'] },
-  medium: { name: 'Medium bot', words: 33, maxLen: 8, long: 0.95, aim: 0.85, miss: 0.12, powers: 2, pool: ['fog', 'toll', 'dull', 'freeze', 'thief'] },
+  medium: { name: 'Medium bot', words: 33, maxLen: 8, long: 0.95, aim: 0.85, miss: 0.12, powers: 2, pool: ['fog', 'toll', 'dull', 'freeze'] },
   hard: { name: 'Hard bot', words: 36, maxLen: 9, long: 1.1, aim: 0.95, miss: 0.08, powers: 3, pool: Object.keys(POWERS) },
   extra: { name: 'Extra hard bot', words: 46, maxLen: 12, long: 1.4, aim: 1, miss: 0.04, powers: 4, pool: Object.keys(POWERS) },
 };
