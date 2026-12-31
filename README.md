@@ -8,7 +8,7 @@ You and a friend get the same three 4×4 boards. Each round lasts 90 seconds, an
 
 ## How to play
 
-Pick a username, tap Play against someone and enter your friend's username. They accept the game from their home screen. Play solo gives you a single board to practice on.
+Pick a username, tap Play against someone and enter your friend's username. They accept the game from their home screen. Play solo gives you a single board against an easy, medium or hard bot, or no opponent at all. The bot's score climbs while you play.
 
 - Words need at least 3 letters. Tiles must touch, diagonals count, and you can't use a tile twice in one word.
 - Points depend on length: 10 for 3 letters, 20 for 4, 40 for 5, 60 for 6, 90 for 7, 120 for 8, and 40 more for each letter after that.

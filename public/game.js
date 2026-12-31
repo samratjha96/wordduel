@@ -106,6 +106,27 @@ export function makeBoard(dict, rand = Math.random) {
   return best.board;
 }
 
+// Solo opponents. `words` is a typical round's haul, `maxLen` the longest word they spot, and
+// `long` how likely each extra letter is to be spotted compared with a word one shorter.
+export const BOTS = {
+  easy: { name: 'Easy bot', words: 8, maxLen: 4, long: 0.4 },
+  medium: { name: 'Medium bot', words: 16, maxLen: 5, long: 0.6 },
+  hard: { name: 'Hard bot', words: 28, maxLen: 8, long: 0.9 },
+};
+
+// Picks the common words a bot finds on a board and when (`at`, ms into the round), in order.
+export function botPlay(solutions, commonSet, bot, rand = Math.random) {
+  const count = Math.round(bot.words * (0.8 + rand() * 0.4));
+  const picked = [...solutions]
+    .filter(([w]) => commonSet.has(w) && w.length <= bot.maxLen)
+    // Weighted sample without replacement: the largest rand^(1/weight) keys win.
+    .map(([w, p]) => ({ w, p, key: rand() ** (1 / bot.long ** (w.length - 3)) }))
+    .sort((a, b) => b.key - a.key)
+    .slice(0, count);
+  const times = picked.map(() => 3000 + rand() * (ROUND_MS - 5000)).sort((a, b) => a - b);
+  return picked.map(({ w, p }, i) => ({ w, p, at: times[i] }));
+}
+
 export function possibleTotal(solutions) {
   let sum = 0;
   for (const p of solutions.values()) sum += p;

@@ -77,7 +77,9 @@ function route() {
   const h = location.hash.slice(1) || '/';
   if (!me) return renderLogin();
   dict().catch(() => {});
-  if (h === '/solo') return renderSolo();
+  if (h === '/solo') return renderSoloMenu();
+  const solo = h.match(/^\/solo\/(easy|medium|hard|practice)$/);
+  if (solo) return renderSolo(solo[1]);
   const m = h.match(/^\/m\/([\w-]+)(?:\/r\/([0-2]))?$/);
   if (m && m[2] != null) return openRound(m[1], Number(m[2]));
   if (m) return renderMatch(m[1]);
@@ -412,20 +414,42 @@ async function openRound(id, r) {
   });
 }
 
-async function renderSolo() {
-  screen('play loading', '');
+function renderSoloMenu() {
+  const row = (level, name, note) => `<a class="row" href="#/solo/${level}"><span class="who">${name}</span><span class="meta">${note}</span></a>`;
+  screen('solo', `
+    <header class="bar"><a class="back" href="#/" aria-label="Home">‹</a><span class="title">Play solo</span><span></span></header>
+    ${row('easy', 'Easy bot', 'Short words')}
+    ${row('medium', 'Medium bot', 'A steady player')}
+    ${row('hard', 'Hard bot', 'Fast, finds long words')}
+    ${row('practice', 'No opponent', 'Just practice')}`);
+}
+
+async function renderSolo(level) {
+  const el = screen('play loading', '');
   let d;
   try { d = await dict(); } catch (err) { toast(err.message); return go('#/'); }
   const board = G.makeBoard(d);
+  const bot = G.BOTS[level];
+  const rival = bot && { name: bot.name, words: G.botPlay(await solutions(board), d.commonSet, bot) };
+  if (!el.isConnected) return;
   play({
     board,
+    rival,
     resume: null,
     start: async () => now(),
     save: () => {},
-    leave: '#/',
-    end: (found, attempts) => renderResult({
-      solo: { board, play: { startedAt: 0, endedAt: 1, words: found, attempts } },
-    }),
+    leave: '#/solo',
+    end: (words, attempts) => {
+      const over = { startedAt: 0, endedAt: 1 };
+      renderResult({
+        match: {
+          players: [me, rival?.name], status: 'active', boards: [board],
+          plays: [[{ ...over, words, attempts }], [rival && { ...over, words: rival.words }]],
+        },
+        r: 0,
+        solo: level,
+      });
+    },
   });
 }
 
@@ -437,7 +461,8 @@ function boardHtml(board) {
 }
 
 // The timed swipe round. Shared by match rounds and solo play.
-async function play({ board, resume, start, save, leave, end }) {
+// `rival` is a bot whose score climbs during the round.
+async function play({ board, rival, resume, start, save, leave, end }) {
   const el = screen('play', `
     <div class="timer"><i></i></div>
     <header class="bar playbar">
@@ -452,7 +477,7 @@ async function play({ board, resume, start, save, leave, end }) {
         ${boardHtml(board)}
       </div>
     </div>
-    <footer class="found"><span class="count">0 words</span><span class="last"></span></footer>
+    <footer class="found"><span class="count">0 words</span>${rival ? `<span class="rival">${rival.name} <b>0</b></span>` : ''}<span class="last"></span></footer>
     <div class="countdown"></div>`);
 
   const boardEl = $('.board', el);
@@ -465,6 +490,7 @@ async function play({ board, resume, start, save, leave, end }) {
   const barEl = $('.timer i', el);
   const countEl = $('.count', el);
   const lastEl = $('.last', el);
+  const rivalEl = $('.rival b', el);
   const cd = $('.countdown', el);
 
   let alive = true;
@@ -528,6 +554,7 @@ async function play({ board, resume, start, save, leave, end }) {
     clockEl.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     barEl.style.transform = `scaleX(${Math.max(0, left / G.ROUND_MS)})`;
     el.classList.toggle('urgent', left < 10_000);
+    if (rival) rivalEl.textContent = fmt(rival.words.reduce((sum, w) => (w.at <= G.ROUND_MS - left ? sum + w.p : sum), 0));
     if (left <= 0) return finish();
     requestAnimationFrame(tick);
   };
@@ -686,12 +713,12 @@ async function play({ board, resume, start, save, leave, end }) {
 // ---------- round result ----------
 
 async function renderResult({ match, r, solo }) {
-  const board = solo ? solo.board : match.boards[r];
-  const s = solo ? null : G.summarize(match, me, now());
-  const x = s?.rounds[r];
-  const mine = solo ? solo.play : x.mine;
-  const next = s && s.next >= 0 ? `#/m/${match.id}/r/${s.next}` : null;
-  const back = solo ? '#/' : `#/m/${match.id}`;
+  const board = match.boards[r];
+  const s = G.summarize(match, me, now());
+  const x = s.rounds[r];
+  const mine = x.mine;
+  const next = !solo && s.next >= 0 ? `#/m/${match.id}/r/${s.next}` : null;
+  const back = solo ? '#/solo' : `#/m/${match.id}`;
   const title = solo ? 'Solo' : `Round ${r + 1}`;
 
   const el = screen('result', `
@@ -707,17 +734,16 @@ async function renderResult({ match, r, solo }) {
     const acc = G.accuracy(mine);
     const long = G.longest(mine);
     let versus = '';
-    if (!solo) {
-      versus = xr.them
-        ? `<p class="versus ${xr.winner ? `v-${xr.winner}` : ''}">${esc(s.opp)} <b>${fmt(xr.them.points)}</b></p>`
-        : `<p class="versus">Waiting for ${esc(s.opp)}</p>`;
-    }
-    const myWords = (xr?.me ? xr.me.words : mine.words).slice().sort((a, b) => b.p - a.p);
+    if (xr.them) {
+      const verdict = solo ? { me: 'You beat ', them: 'You lost to ' }[xr.winner] ?? 'You tied with ' : '';
+      versus = `<p class="versus ${xr.winner ? `v-${xr.winner}` : ''}">${verdict}${esc(s.opp)} <b>${fmt(xr.them.points)}</b></p>`;
+    } else if (!solo) versus = `<p class="versus">Waiting for ${esc(s.opp)}</p>`;
+    const myWords = (xr.me ? xr.me.words : mine.words).slice().sort((a, b) => b.p - a.p);
     const shared = myWords.some((w) => w.shared);
     const chips = (list, cls = '') => list.map((w) =>
       `<span class="chip ${cls} ${w.shared ? 'shared' : ''}">${esc(w.w)}<b>${fmt(w.p)}</b></span>`).join('');
-    const theirUnique = xr?.them ? xr.them.words.filter((w) => !w.shared).sort((a, b) => b.p - a.p) : [];
-    const have = new Set([...mine.words, ...(xr?.them?.words || [])].map((w) => w.w));
+    const theirUnique = xr.them ? xr.them.words.filter((w) => !w.shared).sort((a, b) => b.p - a.p) : [];
+    const have = new Set([...mine.words, ...(xr.them?.words || [])].map((w) => w.w));
     const missed = [...sol.entries()].filter(([w]) => commonSet.has(w) && !have.has(w)).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length)
       .slice(0, 8).map(([w, p]) => ({ w, p }));
 
@@ -736,10 +762,10 @@ async function renderResult({ match, r, solo }) {
       ${theirUnique.length ? `<section class="words"><h2>Only ${esc(s.opp)}</h2><div class="chips">${chips(theirUnique, 'theirs')}</div></section>` : ''}
       ${missed.length ? `<section class="words"><h2>Missed</h2><div class="chips">${chips(missed, 'missed')}</div></section>` : ''}
       <div class="cta">${solo
-        ? '<a class="btn primary big" href="#/solo" data-again>Play solo again</a>'
+        ? `<a class="btn primary big" href="#/solo/${solo}" data-again>Play again</a><a class="btn text" href="#/solo">Change opponent</a>`
         : next ? `<a class="btn primary big" href="${next}">Round ${s.next + 1}</a>` : `<a class="btn quiet big" href="${back}">Scorecard</a>`}</div>`;
     const again = $('[data-again]', body);
-    if (again) again.onclick = (e) => { e.preventDefault(); go('#/solo'); };
+    if (again) again.onclick = (e) => { e.preventDefault(); go(`#/solo/${solo}`); };
   }
   paint(x);
 
