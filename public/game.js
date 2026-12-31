@@ -161,6 +161,33 @@ export function botPlay(board, solutions, commonSet, bot, rand = Math.random) {
   return { words, misses };
 }
 
+// Boss fights: a bot that also uses powers. The number of stars sets how well it plays,
+// how many different powers it brings and how often it uses them.
+export const POWERS = {
+  freeze: { name: 'Frozen tiles', note: 'Three tiles stop working', tiles: 3 },
+  fog: { name: 'Fog', note: 'Half the letters are hidden until you touch them', tiles: 8 },
+  rage: { name: 'Boss scores double', note: 'Everything it finds is worth twice as much', tiles: 0 },
+  toll: { name: 'No 3-letter words', note: 'Only 4 letters or more count', tiles: 0 },
+};
+export const POWER_MS = 10_000;
+export const BREAK_WORD = 5; // a word this long ends the active power
+
+// Draws a random boss. `casts` are its power uses, never overlapping, in ms into the round.
+export function makeBoss(rand = Math.random) {
+  const draw = (list, n) => list.map((v) => [rand(), v]).sort((a, b) => a[0] - b[0]).slice(0, n).map((x) => x[1]);
+  const stars = 1 + Math.floor(rand() * 3);
+  const powers = draw(Object.keys(POWERS), stars);
+  const uses = stars + 1;
+  const slot = (ROUND_MS - 10_000) / uses;
+  const casts = Array.from({ length: uses }, (_, i) => {
+    const power = powers[i % stars];
+    const at = 6_000 + slot * i + rand() * (slot - POWER_MS);
+    return { power, at, until: at + POWER_MS, tiles: draw([...Array(16).keys()], POWERS[power].tiles) };
+  });
+  const bot = [BOTS.easy, BOTS.medium, BOTS.hard][stars - 1];
+  return { name: `Boss ${'★'.repeat(stars)}`, bot, powers, casts };
+}
+
 export function possibleTotal(solutions) {
   let sum = 0;
   for (const p of solutions.values()) sum += p;

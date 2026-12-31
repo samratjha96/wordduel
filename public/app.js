@@ -78,7 +78,7 @@ function route() {
   if (!me) return renderLogin();
   dict().catch(() => {});
   if (h === '/solo') return renderSoloMenu();
-  const solo = h.match(/^\/solo\/(easy|medium|hard|practice)$/);
+  const solo = h.match(/^\/solo\/(easy|medium|hard|boss|practice)$/);
   if (solo) return renderSolo(solo[1]);
   const m = h.match(/^\/m\/([\w-]+)(?:\/r\/([0-2]))?$/);
   if (m && m[2] != null) return openRound(m[1], Number(m[2]));
@@ -421,6 +421,7 @@ function renderSoloMenu() {
     ${row('easy', 'Easy bot', 'Short words')}
     ${row('medium', 'Medium bot', 'A steady player')}
     ${row('hard', 'Hard bot', 'Fast, finds long words')}
+    ${row('boss', 'Boss', 'Random strength and powers')}
     ${row('practice', 'No opponent', 'Just practice')}`);
 }
 
@@ -429,10 +430,11 @@ async function renderSolo(level) {
   let d;
   try { d = await dict(); } catch (err) { toast(err.message); return go('#/'); }
   const board = G.makeBoard(d);
-  const bot = G.BOTS[level];
-  const rival = bot && { name: bot.name, ...G.botPlay(board, await solutions(board), d.commonSet, bot) };
+  const boss = level === 'boss' && G.makeBoss();
+  const bot = boss ? boss.bot : G.BOTS[level];
+  const rival = bot && { name: bot.name, ...G.botPlay(board, await solutions(board), d.commonSet, bot), ...boss };
   if (!el.isConnected) return;
-  play({
+  const begin = () => play({
     board,
     rival,
     resume: null,
@@ -451,6 +453,17 @@ async function renderSolo(level) {
       });
     },
   });
+  if (boss) renderBoss(boss, begin); else begin();
+}
+
+function renderBoss(boss, begin) {
+  const el = screen('boss', `
+    <header class="bar"><a class="back" href="#/solo" aria-label="Back">‹</a><span class="title">Boss fight</span><span></span></header>
+    <h1>${boss.name}</h1>
+    <dl>${boss.powers.map((k) => `<dt>${G.POWERS[k].name}</dt><dd>${G.POWERS[k].note}</dd>`).join('')}</dl>
+    <p>Each power lasts ${G.POWER_MS / 1000} seconds. Find a word of ${G.BREAK_WORD} letters or more to break it.</p>
+    <button class="btn primary big" data-fight>Fight</button>`);
+  $('[data-fight]', el).onclick = begin;
 }
 
 function boardHtml(board) {
@@ -470,6 +483,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
       <span class="clock">1:30</span>
       <span class="score">0</span>
     </header>
+    ${rival?.casts ? '<div class="power"></div>' : ''}
     <div class="word"><span class="letters"></span><span class="hint"></span></div>
     <div class="board-wrap">
       <div class="board">
@@ -553,6 +567,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     const [nameEl, totalEl] = $('.rival', el).children;
     while (moves.length && moves[0].at <= elapsed) {
       const move = moves.shift();
+      if (move.w && castAt(move.at)?.power === 'rage') move.p *= 2;
       rivalScore += move.p ?? 0;
       nameEl.textContent = move.w ? `${move.w.length} letters +${fmt(move.p)}` : 'Bad swipe';
       nameEl.className = move.w ? 'hit' : 'miss';
@@ -566,6 +581,27 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     }
   }
 
+  // Boss powers
+  const powerEl = $('.power', el);
+  const castAt = (t) => rival?.casts?.find((c) => t >= c.at && t < c.until);
+  let cast;
+  function paintCast(next) {
+    if (next && next !== cast) { sfx.power(); buzz([30, 30, 30]); }
+    cast = next;
+    tiles.forEach((t, i) => {
+      t.classList.toggle('frozen', cast?.power === 'freeze' && cast.tiles.includes(i));
+      t.classList.toggle('fogged', cast?.power === 'fog' && cast.tiles.includes(i));
+    });
+    powerEl.classList.toggle('active', !!cast);
+    powerEl.innerHTML = cast ? `<b>${G.POWERS[cast.power].name}</b> ${G.BREAK_WORD}+ letters breaks it` : '';
+  }
+  function breakCast() {
+    cast.until = now() - startedAt;
+    paintCast(undefined);
+    powerEl.textContent = 'Power broken!';
+    sfx.go();
+  }
+
   // Clock
   const tick = () => {
     if (!alive) return;
@@ -575,6 +611,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     barEl.style.transform = `scaleX(${Math.max(0, left / G.ROUND_MS)})`;
     el.classList.toggle('urgent', left < 10_000);
     if (rival) playRival(G.ROUND_MS - left);
+    if (castAt(G.ROUND_MS - left) !== cast) paintCast(castAt(G.ROUND_MS - left));
     if (left <= 0) return finish();
     requestAnimationFrame(tick);
   };
@@ -611,7 +648,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
   };
 
   function state(word) {
-    if (word.length < 3) return '';
+    if (word.length < (cast?.power === 'toll' ? 4 : 3)) return '';
     if (found.has(word)) return 'dup';
     return sol.has(word) ? 'good' : 'bad';
   }
@@ -633,6 +670,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     if (i < 0 || path.at(-1) === i) return;
     if (path.at(-2) === i) { path.pop(); paintPath(); return; }
     if (path.includes(i)) return;
+    if (tiles[i].classList.contains('frozen')) return;
     if (path.length && !G.ADJ[path.at(-1)].includes(i)) return;
     path.push(i);
     sfx.tick(path.length - 1);
@@ -692,6 +730,7 @@ async function play({ board, rival, resume, start, save, leave, end }) {
     hintEl.textContent = `+${fmt(p)}`;
     paintFound();
     floatPoints(p, ids, long);
+    if (cast && word.length >= G.BREAK_WORD) breakCast();
     sync();
   }
 
@@ -782,7 +821,7 @@ async function renderResult({ match, r, solo }) {
       ${theirUnique.length ? `<section class="words"><h2>Only ${esc(s.opp)}</h2><div class="chips">${chips(theirUnique, 'theirs')}</div></section>` : ''}
       ${missed.length ? `<section class="words"><h2>Missed</h2><div class="chips">${chips(missed, 'missed')}</div></section>` : ''}
       <div class="cta">${solo
-        ? `<a class="btn primary big" href="#/solo/${solo}" data-again>Play again</a><a class="btn text" href="#/solo">Change opponent</a>`
+        ? `<a class="btn primary big" href="#/solo/${solo}" data-again>${solo === 'boss' ? 'Next boss' : 'Play again'}</a><a class="btn text" href="#/solo">Change opponent</a>`
         : next ? `<a class="btn primary big" href="${next}">Round ${s.next + 1}</a>` : `<a class="btn quiet big" href="${back}">Scorecard</a>`}</div>`;
     const again = $('[data-again]', body);
     if (again) again.onclick = (e) => { e.preventDefault(); go(`#/solo/${solo}`); };

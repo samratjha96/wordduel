@@ -272,6 +272,18 @@ a.round::after { content: '›'; position: absolute; right: -14px; color: var(--
 .rival .miss { color: var(--ink-faint); }
 .last { font: 400 18px var(--serif); color: var(--ink); letter-spacing: .05em; }
 
+/* Boss powers */
+.power { flex: none; height: 26px; text-align: center; font-size: 14px; line-height: 26px; color: var(--ink-soft); border-radius: 8px; white-space: nowrap; }
+.power.active { background: var(--accent); color: #fff; }
+.power + .word { height: 74px; }
+.tile.frozen { background: #cfe3f3; color: #8fb0c9; box-shadow: inset 0 0 0 2px #a5c8e2; }
+.tile.fogged:not(.on) span { filter: blur(9px); opacity: .35; }
+.boss h1 { font: 400 48px/1.1 var(--serif); text-align: center; margin: 32px 0 24px; }
+.boss dl { border-top: 1px solid var(--line); }
+.boss dt { font-weight: 700; padding-top: 14px; }
+.boss dd { color: var(--ink-soft); padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.boss p { margin: 20px 0 28px; color: var(--ink-soft); }
+
 .countdown {
   position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none;
   font: 400 120px/1 var(--serif); color: var(--ink); z-index: 5;
@@ -319,5 +331,7 @@ a.round::after { content: '›'; position: absolute; right: -14px; color: var(--
 }
 @media (max-height: 700px) {
   .word { height: 76px; }
+  .power { height: 22px; line-height: 22px; }
+  .power + .word { height: 62px; }
   .found { height: 40px; padding-top: 6px; }
 }

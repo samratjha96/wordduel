@@ -77,6 +77,10 @@ export const sfx = {
     tone(196, { dur: 0.22, type: 'sine', gain: 0.32, to: 110 });
     noise({ dur: 0.09, gain: 0.12, freq: 500 });
   },
+  power() {
+    tone(130.81, { dur: 0.5, type: 'sawtooth', gain: 0.14, to: 65.41 });
+    tone(185, { at: 0.08, dur: 0.45, type: 'triangle', gain: 0.2, to: 92.5 });
+  },
   dup() { tone(440, { dur: 0.09, type: 'sine', gain: 0.12 }); tone(440, { at: 0.1, dur: 0.09, type: 'sine', gain: 0.1 }); },
   go() { tone(880, { dur: 0.12, type: 'triangle', gain: 0.18 }); },
   end() {
